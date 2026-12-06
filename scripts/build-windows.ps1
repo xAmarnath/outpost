@@ -5,12 +5,16 @@ $projectRoot = Split-Path $PSScriptRoot -Parent
 if ($env:MSBuildSDKsPath -and -not (Test-Path -LiteralPath $env:MSBuildSDKsPath)) { Remove-Item Env:MSBuildSDKsPath }
 $releaseFolder = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $projectRoot 'dist\windows' }
 New-Item -ItemType Directory -Force -Path $releaseFolder | Out-Null
-Push-Location (Join-Path $projectRoot 'server')
+$previousRustFlags = $env:RUSTFLAGS
+Push-Location $projectRoot
 try {
-    & go build -trimpath '-ldflags=-s -w' -o (Join-Path $releaseFolder 'outpost-server.exe') .
+    $env:RUSTFLAGS = "$previousRustFlags -C target-feature=+crt-static".Trim()
+    & cargo build --locked --release -p outpost-server --target x86_64-pc-windows-msvc
     if ($LASTEXITCODE -ne 0) { throw 'Windows backend build failed.' }
-} finally { Pop-Location }
-& dotnet publish (Join-Path $projectRoot 'desktop\Outpost.Host.csproj') -c Release -r win-x64 --self-contained true -o $releaseFolder
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'target\x86_64-pc-windows-msvc\release\outpost-server.exe') -Destination $releaseFolder -Force
+} finally { $env:RUSTFLAGS = $previousRustFlags; Pop-Location }
+$dotnet = if (Test-Path (Join-Path $projectRoot 'dist\tools\dotnet\dotnet.exe')) { Join-Path $projectRoot 'dist\tools\dotnet\dotnet.exe' } elseif (Get-Command dotnet -ErrorAction SilentlyContinue) { 'dotnet' } else { throw 'Install the .NET 10 SDK.' }
+& $dotnet publish (Join-Path $projectRoot 'desktop\Outpost.Host.csproj') -c Release -r win-x64 --self-contained true -o $releaseFolder
 if ($LASTEXITCODE -ne 0) { throw 'Desktop host build failed.' }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'setup-windows.ps1') -Destination $releaseFolder -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'allow-phone-windows.ps1') -Destination $releaseFolder -Force
@@ -20,7 +24,8 @@ Copy-Item -LiteralPath (Join-Path $projectRoot 'relay\README.md') -Destination (
 Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\PAIRING.md') -Destination $releaseFolder -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\ASSISTANTS.md') -Destination $releaseFolder -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\THIRD-PARTY-NOTICES.txt') -Destination $releaseFolder -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\RUST-THIRD-PARTY-NOTICES.txt') -Destination $releaseFolder -Force
 # Select package members explicitly so old binaries and setup helpers cannot leak into an update.
-$packageFiles = @('Outpost.exe', 'outpost-server.exe', 'setup-windows.ps1', 'allow-phone-windows.ps1', 'README.md', 'RELAY.md', 'PAIRING.md', 'ASSISTANTS.md', 'THIRD-PARTY-NOTICES.txt') | ForEach-Object { Join-Path $releaseFolder $_ }
+$packageFiles = @('Outpost.exe', 'outpost_native.dll', 'outpost-server.exe', 'setup-windows.ps1', 'allow-phone-windows.ps1', 'README.md', 'RELAY.md', 'PAIRING.md', 'ASSISTANTS.md', 'THIRD-PARTY-NOTICES.txt', 'RUST-THIRD-PARTY-NOTICES.txt') | ForEach-Object { Join-Path $releaseFolder $_ }
 Compress-Archive -LiteralPath $packageFiles -DestinationPath (Join-Path $projectRoot 'dist\outpost-windows.zip') -Force
 Write-Host 'Windows release: dist\outpost-windows.zip'

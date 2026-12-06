@@ -31,7 +31,8 @@ class WorkspaceModel(app: Application) : AndroidViewModel(app) {
     val api = Api(tunnel) { config.token }
     val assistants = AssistantModel(api, vault, viewModelScope, { serverIdentity }, { connected })
     private val navigation = runCatching { JSONObject(vault.read("navigation") ?: "{}") }.getOrDefault(JSONObject())
-    private val navigationWrites = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val navigationStore = DurableSnapshot<String> { vault.write("navigation", it) }
+    private val navigationWrites = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var externalRevision = ""
     var connected by mutableStateOf(false); private set
     var connecting by mutableStateOf(false); private set
@@ -84,7 +85,12 @@ class WorkspaceModel(app: Application) : AndroidViewModel(app) {
     var historyPath by mutableStateOf("")
     var stashes by mutableStateOf<List<JSONObject>>(emptyList()); private set
     var inspectedChange by mutableStateOf<JSONObject?>(null); private set
-    private val snapshots = kotlinx.coroutines.channels.Channel<Pair<List<WorkspaceBookmark>, List<EditorDraft>>>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val workbenchStore = DurableSnapshot<Pair<List<WorkspaceBookmark>, List<EditorDraft>>> { snapshot ->
+        val saved = obj("bookmarks" to JSONArray().apply { snapshot.first.forEach { put(obj("server" to it.server, "project" to it.project, "pinned" to it.pinned, "opened" to it.opened)) } },
+            "drafts" to JSONArray().apply { snapshot.second.forEach { put(obj("server" to it.server, "project" to it.project, "path" to it.file.path, "original" to it.file.original, "content" to it.file.content, "revision" to it.file.revision, "branch" to it.file.branch)) } })
+        vault.write("workbench", saved.toString())
+    }
+    private val snapshots = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     val discovery = HostDiscovery(vault, viewModelScope) { host -> if (!connected && !connecting && !busy) connectPairedHost(host) }
     fun connectPairedHost(host: PairedHost) {
         if (busy || connecting) { message = "Wait for the current operation to finish"; return }
@@ -92,7 +98,7 @@ class WorkspaceModel(app: Application) : AndroidViewModel(app) {
         discovery.selected(host); saveConfig(host.connection(config), connectAfter = true)
     }
     init {
-        viewModelScope.launch { for (snapshot in navigationWrites) { try { withContext(Dispatchers.IO) { vault.write("navigation", snapshot) } } catch (e: CancellationException) { throw e } catch (_: Exception) { message = "Could not save workspace navigation" } } }
+        viewModelScope.launch { for (ignored in navigationWrites) { try { withContext(Dispatchers.IO) { navigationStore.flush() } } catch (e: CancellationException) { throw e } catch (_: Exception) { message = "Could not save workspace navigation" } } }
         runCatching {
             config = ConnectionConfig.from(JSONObject(vault.read("connection") ?: "{}"))
             sessions = JSONArray(vault.read("sessions") ?: "[]").objects().map { TerminalSession(it.getString("id"), it.getString("title"), it.optString("project"), it.optString("host"), it.optString("server")) }.filter { it.server.isNotBlank() }
@@ -102,17 +108,11 @@ class WorkspaceModel(app: Application) : AndroidViewModel(app) {
         }.onFailure { message = "Saved credentials could not be decrypted. Re-enter your connection settings." }
         // One writer serializes snapshots; an old delayed write cannot resurrect a discarded draft.
         viewModelScope.launch {
-            for (first in snapshots) {
+            for (ignored in snapshots) {
                 delay(250)
-                var latest = first
-                while (true) { latest = snapshots.tryReceive().getOrNull() ?: break }
-                try {
-                    withContext(Dispatchers.IO) {
-                        val saved = obj("bookmarks" to JSONArray().apply { latest.first.forEach { put(obj("server" to it.server, "project" to it.project, "pinned" to it.pinned, "opened" to it.opened)) } },
-                            "drafts" to JSONArray().apply { latest.second.forEach { put(obj("server" to it.server, "project" to it.project, "path" to it.file.path, "original" to it.file.original, "content" to it.file.content, "revision" to it.file.revision, "branch" to it.file.branch)) } })
-                        vault.write("workbench", saved.toString())
-                    }
-                } catch (e: CancellationException) { throw e }
+                while (snapshots.tryReceive().isSuccess) { /* coalesce notifications */ }
+                try { withContext(Dispatchers.IO) { workbenchStore.flush() } }
+                catch (e: CancellationException) { throw e }
                 catch (e: Exception) { message = "Draft backup could not be saved: ${e.message}" }
             }
         }
@@ -235,7 +235,7 @@ class WorkspaceModel(app: Application) : AndroidViewModel(app) {
     fun refreshNow() = action { refresh() }
     fun selectProject(name: String, destination: Int = 1) = action { resetReview(); project = name; directory = ""; file = null; entries = emptyList(); git = JSONObject(); recentFiles = emptyList(); searchResults = emptyList(); rememberWorkspace(name); rememberNavigation(); refresh(); if (project == name) tab = destination }
     fun clone(name: String, url: String) = action { api.call("/api/projects", "POST", obj("name" to name.trim(), "url" to url.trim())); refresh(); message = "Repository cloned" }
-    fun worktree(name: String, branch: String, migration: Boolean) = action { val result = JSONObject(api.call("/api/worktree", "POST", obj("project" to project, "name" to name, "branch" to branch, "kind" to if (migration) "migration" else "feature"))); resetReview(); project = result.getString("name"); directory = ""; recentFiles = emptyList(); searchResults = emptyList(); rememberWorkspace(project); refresh(); message = "Separate workspace created" }
+    fun worktree(name: String, branch: String, migration: Boolean) = action { val result = JSONObject(api.call("/api/worktree", "POST", obj("project" to project, "name" to name, "branch" to branch, "kind" to if (migration) "migration" else "feature"))); backupDraft(); closeFile(); resetReview(); project = result.getString("name"); directory = ""; editorLine = null; recentFiles = emptyList(); searchResults = emptyList(); rememberWorkspace(project); rememberNavigation(); refresh(); message = "Separate workspace created" }
     fun browse(path: String) = action { ++refreshRevision; val listing = JSONArray(api.call("/api/tree?project=${enc(project)}&path=${enc(path)}")).objects(); directory = path; entries = listing; rememberNavigation() }
     fun open(path: String, line: Int? = null, discardDraft: Boolean = false) = action { openFile(path, line, discardDraft) }
     private suspend fun openFile(path: String, line: Int? = null, discardDraft: Boolean = false) {
@@ -326,7 +326,10 @@ class WorkspaceModel(app: Application) : AndroidViewModel(app) {
     fun newFile(path: String) = action { api.call("/api/file", "PUT", obj("project" to project, "path" to path, "content" to "")); refresh(); message = "File created" }
     fun fileAction(action: String, path: String, target: String = "") = action { api.call("/api/files", "POST", obj("project" to project, "action" to action, "path" to path, "target" to target)); refresh(); message = if (action == "delete") "Moved to server recovery folder" else "Files updated" }
     fun gitAction(action: String, extras: JSONObject = JSONObject()) = action { extras.put("project", project); extras.put("action", action); val j = JSONObject(api.call("/api/git", "POST", extras)); message = j.optString("output").ifBlank { "Git operation completed" }; refresh() }
-    fun saveServerSettings(s: JSONObject) = action { api.call("/api/settings", "PUT", s); serverSettings = s; message = "Server settings saved. New sessions use the updated environment." }
+    fun saveServerSettings(s: JSONObject) = action {
+        val draft = JSONObject(s.toString())
+        draft.put("expectedRevision", draft.getString("revision")); draft.remove("revision")
+        serverSettings = JSONObject(api.call("/api/settings", "PUT", draft)); message = "Server settings saved. New sessions use the updated environment." }
     private suspend fun persistSessions() = withContext(Dispatchers.IO) { vault.write("sessions", JSONArray().apply { sessions.forEach { put(obj("id" to it.id, "title" to it.title, "project" to it.project, "host" to it.host, "server" to it.server)) } }.toString()) }
     fun startAssistant(provider: String, fresh: Boolean = false, threadId: String = "", mode: String = "workspace-write") = action {
         activeSession = null; assistants.start(provider, project, fresh, threadId, mode); tab = 3
@@ -359,9 +362,16 @@ class WorkspaceModel(app: Application) : AndroidViewModel(app) {
     }
     private fun rememberNavigation() {
         navigation.put(serverIdentity, obj("project" to project, "directory" to directory, "path" to file?.path.orEmpty()))
-        navigationWrites.trySend(navigation.toString())
+        navigationStore.update(navigation.toString()); navigationWrites.trySend(Unit)
     }
-    private fun persistWorkbench() { snapshots.trySend(bookmarks.toList() to drafts.toList()) }
+    private fun persistWorkbench() {
+        workbenchStore.update(bookmarks.toList() to drafts.toList()); snapshots.trySend(Unit)
+    }
+    fun flushLocalState() {
+        listOf({ workbenchStore.flush() }, { assistants.flushDrafts() }, { navigationStore.flush() }).forEach { flush ->
+            runCatching(flush).onFailure { message = "Local backup could not be saved: ${it.message}" }
+        }
+    }
     fun togglePin(name: String) {
         val old = bookmarks.firstOrNull { it.server == serverIdentity && it.project == name } ?: WorkspaceBookmark(serverIdentity, name)
         bookmarks = bookmarks.filterNot { it.server == serverIdentity && it.project == name } + old.copy(pinned = !old.pinned)
@@ -409,5 +419,5 @@ class WorkspaceModel(app: Application) : AndroidViewModel(app) {
         forwards = forwards + ServiceForward(local, host.trim(), remotePort, label.trim().ifBlank { "Port $remotePort" })
     }
     fun closeForward(forward: ServiceForward) = action { withContext(Dispatchers.IO) { tunnel.removeForward(forward.localPort) }; forwards = forwards - forward }
-    override fun onCleared() { disconnect(); super.onCleared() }
+    override fun onCleared() { flushLocalState(); disconnect(); super.onCleared() }
 }

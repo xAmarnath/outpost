@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using QRCoder;
 
 namespace Outpost;
@@ -39,8 +38,7 @@ internal sealed partial class HostWindow
     }
     string PairingInvitation()
     {
-        var json = JsonSerializer.Serialize(new { relay = PairingRelayUrl(), phrase = config.PairingPhrase() });
-        return "outpost://pair#" + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return NativeCore.Call(new { op = "pairing_invitation", relay = PairingRelayUrl(), phrase = config.PairingPhrase() }).GetProperty("invitation").GetString()!;
     }
     void BuildPairing()
     {

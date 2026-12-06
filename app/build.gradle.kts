@@ -2,7 +2,10 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
     namespace = "dev.wfy.app"
     compileSdk = 36
-    defaultConfig { applicationId = "dev.wfy.app"; minSdk = 26; targetSdk = 36; versionCode = 6; versionName = "0.4.1" }
+    ndkVersion = "28.2.13676358"
+    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("rustJniLibs"))
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("rustNotices"))
+    defaultConfig { applicationId = "dev.wfy.app"; minSdk = 26; targetSdk = 36; versionCode = 7; versionName = "0.5.0" }
     val signingKey = rootProject.file(".signing/outpost-release.jks")
     if (signingKey.exists()) signingConfigs.create("personal") {
         storeFile = signingKey
@@ -20,7 +23,23 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*") }
 }
+val buildRustNative by tasks.registering(Exec::class) {
+    workingDir(rootProject.projectDir)
+    inputs.files(rootProject.fileTree("crates/outpost-native"), rootProject.fileTree("crates/outpost-core"), rootProject.file("Cargo.toml"), rootProject.file("Cargo.lock"), rootProject.file("scripts/build-native-android.ps1"), rootProject.file("scripts/build-native-android.sh"))
+    outputs.dir(layout.buildDirectory.dir("rustJniLibs"))
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        commandLine("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/build-native-android.ps1", "-NdkDirectory", android.sdkDirectory.resolve("ndk/${android.ndkVersion}").absolutePath)
+    } else {
+        commandLine("sh", "scripts/build-native-android.sh", android.sdkDirectory.resolve("ndk/${android.ndkVersion}").absolutePath)
+    }
+}
+val copyRustNotices by tasks.registering(Copy::class) {
+    from(rootProject.file("docs/RUST-THIRD-PARTY-NOTICES.txt"))
+    into(layout.buildDirectory.dir("rustNotices/licenses"))
+}
+tasks.named("preBuild") { dependsOn(buildRustNative, copyRustNotices) }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation(platform("androidx.compose:compose-bom:2025.11.01"))
     implementation("androidx.activity:activity-compose:1.11.0")

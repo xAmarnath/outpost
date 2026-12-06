@@ -115,7 +115,7 @@ import org.json.JSONObject
                 runCatching {
                     val vars = JSONObject()
                     env.lineSequence().filter { it.isNotBlank() && !it.trimStart().startsWith("#") }.forEach { line -> require(line.contains('=')) { "Environment entries must use NAME=value" }; vars.put(line.substringBefore('=').trim(), line.substringAfter('=')) }
-                    vm.saveServerSettings(obj("gitName" to gitName, "gitEmail" to gitEmail, "prBase" to prBase, "migrationBranch" to migration, "protected" to JSONArray(protected.split(',').map { it.trim() }.filter { it.isNotEmpty() }), "env" to vars, "tasks" to (s.optJSONObject("tasks") ?: JSONObject())))
+                    vm.saveServerSettings(obj("revision" to s.optString("revision"), "gitName" to gitName, "gitEmail" to gitEmail, "prBase" to prBase, "migrationBranch" to migration, "protected" to JSONArray(protected.split(',').map { it.trim() }.filter { it.isNotEmpty() }), "env" to vars, "tasks" to (s.optJSONObject("tasks") ?: JSONObject())))
                 }.onFailure { vm.notify(it.message ?: "Check environment format") }
             }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) { Text(if (section == "Git") "Save Git settings" else "Save environment") }
         } else Text("Connect to edit Git identity, branch rules, and server environment variables.", color = Muted, fontSize = 15.sp)

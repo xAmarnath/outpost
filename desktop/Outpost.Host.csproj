@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Outpost</AssemblyName>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>outpost.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
@@ -15,4 +15,11 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup><PackageReference Include="QRCoder" Version="1.7.0" /></ItemGroup>
+  <Target Name="BuildRustNative" BeforeTargets="PrepareForBuild">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\scripts\build-native-windows.ps1&quot; -Configuration $(Configuration)" />
+  </Target>
+  <ItemGroup>
+    <Content Include="..\target\x86_64-pc-windows-msvc\release\outpost_native.dll" Condition="'$(Configuration)' == 'Release'" Link="outpost_native.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="..\target\x86_64-pc-windows-msvc\debug\outpost_native.dll" Condition="'$(Configuration)' != 'Release'" Link="outpost_native.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
 </Project>

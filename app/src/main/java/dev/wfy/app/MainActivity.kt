@@ -59,7 +59,11 @@ class MainActivity : ComponentActivity() {
 @Composable fun OutpostApp(vm: WorkspaceModel = viewModel()) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, vm) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_START) vm.discovery.refresh() }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> when (event) {
+            androidx.lifecycle.Lifecycle.Event.ON_START -> vm.discovery.refresh()
+            androidx.lifecycle.Lifecycle.Event.ON_STOP -> vm.flushLocalState()
+            else -> Unit
+        } }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }

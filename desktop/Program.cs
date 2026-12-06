@@ -398,11 +398,21 @@ internal sealed partial class HostWindow : Form
     }
     async Task StopHost()
     {
-        StopRelay();
-        if (online) { try { await Api(HttpMethod.Post, "/api/host/stop"); } catch (HttpRequestException) { } }
-        if (backend != null && !backend.HasExited) { try { await backend.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12)); } catch (TimeoutException) { Kill(backend); } }
-        backend?.Dispose(); backend = null; online = false; settingsLoaded = false; serverSettings = null;
-        Log("Hosting stopped. Workspace files are saved on disk."); UpdateState();
+        try
+        {
+            StopRelay();
+            if (online) { try { await Api(HttpMethod.Post, "/api/host/stop"); } catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { Log("Host stop request did not complete; waiting for process exit."); } }
+        }
+        finally
+        {
+            // A failed or timed-out HTTP request must not leave our child host running.
+            try
+            {
+                if (backend != null && !backend.HasExited) { try { await backend.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12)); } catch (TimeoutException) { Kill(backend); } }
+            }
+            finally { backend?.Dispose(); backend = null; online = false; settingsLoaded = false; serverSettings = null; UpdateState(); }
+        }
+        Log("Hosting stopped. Workspace files are saved on disk.");
     }
     async Task Tick()
     {
@@ -520,9 +530,9 @@ internal sealed partial class HostWindow : Form
     async Task SaveSettings()
     {
         if (!settingsLoaded || serverSettings == null) throw new InvalidOperationException("Load current settings before editing.");
-        var current = await Api(HttpMethod.Get, "/api/settings");
-        if (!JsonNode.DeepEquals(current, serverSettings)) throw new InvalidOperationException("Settings changed on another device. Reload current settings before saving.");
         var draft = serverSettings.DeepClone().AsObject();
+        draft["expectedRevision"] = draft["revision"]?.GetValue<string>() ?? throw new InvalidDataException("Reload settings to obtain a revision.");
+        draft.Remove("revision");
         draft["gitName"] = gitName.Text.Trim(); draft["gitEmail"] = gitEmail.Text.Trim(); draft["prBase"] = prBase.Text.Trim(); draft["migrationBranch"] = migration.Text.Trim();
         draft["protected"] = JsonSerializer.SerializeToNode(protect.Text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
         draft["env"] = ParseMap(environment.Text, true); draft["tasks"] = ParseMap(tasks.Text, false);

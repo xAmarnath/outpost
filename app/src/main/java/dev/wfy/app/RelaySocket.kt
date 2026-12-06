@@ -51,7 +51,7 @@ private class RelaySocket(url: String, access: String) : Socket() {
             if (ended) throw IOException("Relay connection closed")
         } catch (e: Exception) { close(); throw e }
     }
-    private fun finish(error: IOException?) { failure = error; ended = true; opened.countDown(); queue.offer(ByteArray(0)) }
+    @Synchronized private fun finish(error: IOException?) { if (failure == null && error != null) failure = error; ended = true; opened.countDown(); queue.offer(ByteArray(0)) }
     private val input = object : InputStream() {
         private var chunk = ByteArray(0)
         private var offset = 0

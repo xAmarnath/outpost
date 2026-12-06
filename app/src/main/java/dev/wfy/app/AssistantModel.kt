@@ -25,11 +25,12 @@ class AssistantModel(private val api: Api, private val vault: Vault, private val
     private val requests = drafts.optJSONObject("_requests") ?: JSONObject().also { drafts.put("_requests", it) }
     private var pendingRequest: String? = null
     private var pendingText = ""
-    private val draftWrites = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private val draftStore = DurableSnapshot<String> { vault.write("assistant-drafts", it) }
+    private val draftWrites = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var generation = 0
     init {
         scope.launch {
-            for (snapshot in draftWrites) try { withContext(Dispatchers.IO) { vault.write("assistant-drafts", snapshot) } }
+            for (ignored in draftWrites) try { withContext(Dispatchers.IO) { draftStore.flush() } }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "Could not back up the message draft on this phone" }
         }
@@ -47,12 +48,14 @@ class AssistantModel(private val api: Api, private val vault: Vault, private val
             }
         }
     }
+    private fun persistDrafts() { draftStore.update(drafts.toString()); draftWrites.trySend(Unit) }
+    fun flushDrafts() { draftStore.flush() }
     private fun key(id: String) = identity() + "|" + id
     fun editDraft(text: String) {
         draft = text
         val chat = active ?: return
         if (text.isEmpty()) drafts.remove(key(chat.id)) else drafts.put(key(chat.id), text)
-        draftWrites.trySend(drafts.toString())
+        persistDrafts()
     }
     fun close() { generation++; active = null; error = null; loading = false }
     fun reset() { close(); chats = emptyList(); providers = emptyList() }
@@ -91,12 +94,14 @@ class AssistantModel(private val api: Api, private val vault: Vault, private val
         val text = draft
         if (pendingRequest == null || pendingText != text) { pendingRequest = UUID.randomUUID().toString(); pendingText = text }
         val request = pendingRequest!!; val gen = generation; sending = true; error = null
-        requests.put(key(chat.id), obj("id" to request, "text" to text)); draftWrites.trySend(drafts.toString())
+        requests.put(key(chat.id), obj("id" to request, "text" to text)); persistDrafts()
         scope.launch {
             try {
+                // The retry identity must reach encrypted disk before the host receives the message.
+                withContext(Dispatchers.IO) { draftStore.flush() }
                 val result = AssistantChat.from(JSONObject(api.call("/api/ai/chats/${chat.id}/message", "POST", obj("message" to text, "requestId" to request))))
                 if (gen == generation && active?.id == chat.id) {
-                    active = result; requests.remove(key(chat.id)); if (draft == text) editDraft(""); pendingRequest = null; pendingText = ""; draftWrites.trySend(drafts.toString())
+                    active = result; requests.remove(key(chat.id)); if (draft == text) editDraft(""); pendingRequest = null; pendingText = ""; persistDrafts()
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (gen == generation) error = "${e.message}. Your message is retained; retrying will not send it twice." }
@@ -110,6 +115,6 @@ class AssistantModel(private val api: Api, private val vault: Vault, private val
     suspend fun remove(chat: AssistantChat) {
         api.call("/api/ai/chats/${chat.id}", "DELETE")
         chats = chats.filterNot { it.id == chat.id }; if (active?.id == chat.id) close()
-        drafts.remove(key(chat.id)); requests.remove(key(chat.id)); draftWrites.trySend(drafts.toString())
+        drafts.remove(key(chat.id)); requests.remove(key(chat.id)); persistDrafts()
     }
 }

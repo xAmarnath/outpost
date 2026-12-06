@@ -1,6 +1,5 @@
 package dev.wfy.app
 
-import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,18 +11,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
-
-private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
-private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
-private fun encode64(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
-private fun decode64(value: String) = Base64.decode(value, Base64.NO_WRAP)
 
 fun discoveryRelay(value: String): String {
     var text = value.trim().replaceFirst(Regex("^wss://"), "https://")
@@ -37,8 +25,7 @@ fun discoveryRelay(value: String): String {
 }
 
 fun readPairingInvitation(value: String): Pair<String, String> {
-    require(value.length <= 4096 && value.startsWith("outpost://pair#")) { "Scan or paste an Outpost pairing invitation from the laptop" }
-    val json = JSONObject(String(Base64.decode(value.substringAfter('#'), Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8))
+    val json = NativeCore.call(obj("op" to "pairing_parse", "invitation" to value))
     return discoveryRelay(json.getString("relay")) to json.getString("phrase")
 }
 
@@ -88,16 +75,7 @@ class HostDiscovery(private val vault: Vault, private val scope: CoroutineScope,
     private fun decrypt(relay: String, pairId: String, key: String, record: JSONObject): PairedHost {
         require(record.getString("pairId") == pairId) { "Pairing identity does not match" }
         val id = record.getString("hostId")
-        require(id.matches(Regex("[a-f0-9]{64}"))) { "Invalid laptop identity" }
-        val blob = decode64(record.getString("sealed"))
-        require(blob.size in 29..16384) { "Invalid pairing profile" }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(decode64(key), "AES"), GCMParameterSpec(128, blob.copyOfRange(0, 12)))
-        cipher.updateAAD("$id\n$pairId".toByteArray())
-        val profile = String(cipher.doFinal(blob.copyOfRange(12, blob.size)), Charsets.UTF_8)
-        val data = JSONObject(profile)
-        require(data.getString("hostId") == id && sha256(decode64(data.getString("publicKey"))).hex() == id) { "Laptop identity could not be verified" }
-        require(data.getString("token").length in 32..4096 && data.getString("backendPort").toIntOrNull() in 1..65535 && data.getString("user").length in 1..128 && data.getString("name").length in 1..100) { "Invalid laptop connection details" }
+        val profile = NativeCore.call(obj("op" to "pairing_decrypt", "hostId" to id, "pairId" to pairId, "key" to key, "sealed" to record.getString("sealed"))).toString()
         return PairedHost(relay, pairId, key, profile, record.optBoolean("online"), record.optLong("lastSeen"))
     }
     fun pair(relayInput: String, phraseInput: String, done: () -> Unit) {
@@ -106,12 +84,9 @@ class HostDiscovery(private val vault: Vault, private val scope: CoroutineScope,
         scope.launch {
             try {
                 val relay = discoveryRelay(relayInput)
-                val phrase = phraseInput.lowercase().replace(Regex("[-\\s]"), "")
-                require(phrase.matches(Regex("[a-f0-9]{32}"))) { "Paste the full pairing code from your laptop" }
                 val (pairId, key) = withContext(Dispatchers.Default) {
-                    val spec = PBEKeySpec(phrase.toCharArray(), "Outpost pairing v1".toByteArray(), 120000, 256)
-                    val secret = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded } finally { spec.clearPassword() }
-                    sha256(secret + "lookup".toByteArray()).hex() to encode64(sha256(secret + "profile".toByteArray()))
+                    val keys = NativeCore.call(obj("op" to "pairing_derive", "phrase" to phraseInput))
+                    keys.getString("pairId") to keys.getString("key")
                 }
                 val records = query(relay, listOf(pairId))
                 require(records.size == 1) { "Laptop not found. Start hosting with discovery enabled, or check the pairing code." }

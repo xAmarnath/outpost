@@ -6,3 +6,4 @@
 -dontwarn org.slf4j.**
 -dontwarn org.ietf.jgss.**
 -dontwarn org.newsclub.net.unix.**
+-keep class dev.wfy.app.NativeCore { *; }
