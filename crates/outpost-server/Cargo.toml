@@ -1,0 +1,37 @@
+[package]
+name = "outpost-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+outpost-core.workspace = true
+outpost-transport = { path = "../outpost-transport" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+axum.workspace = true
+cap-std.workspace = true
+cap-fs-ext.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio-util = "0.7"
+subtle = "2"
+anyhow = "1"
+toml = "0.8"
+portable-pty = "0.9"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_JobObjects", "Win32_Security", "Wdk_Storage_FileSystem", "Win32_System_IO"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tower = { version = "0.5", features = ["util"] }
+tokio-tungstenite = "0.29"
+futures-util = "0.3"
