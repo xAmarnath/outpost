@@ -1,31 +1,49 @@
-# Release preparation
+# Build and release
 
-Build requirements: Go 1.26+, .NET 10 SDK, JDK 17/21, Android SDK 36 and Python 3. The Windows package includes its .NET runtime. The Android release uses the existing private `.signing` keystore; retain that key for future updates.
+## Prerequisites
+
+- Rust 1.89+ with rustfmt and Clippy; the migration was validated with 1.100.0. Use the committed Cargo.lock.
+- Windows: Visual Studio C++ build tools, Windows SDK, .NET 10 SDK and PowerShell.
+- Linux x64: GCC/build-essential, Git, bash, tmux and ripgrep. The native binaries use glibc; build on the oldest distribution you support. Docker uses Debian Bookworm.
+- Android: JDK 17/21, SDK 36, build tools 36, NDK 28.2.13676358 and these Rust targets:
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+```
+
+- Python 3 for archives/notices. Go is only needed for the optional compatibility test and as a workspace development tool.
+
+## Build
+
+Run the [test suite](TESTING.md) first. On Windows:
 
 ```powershell
-.\gradlew.bat assembleDebug assembleRelease lintRelease
+python scripts/rust-notices.py
+.\gradlew.bat assembleDebug assembleRelease lintDebug testDebugUnitTest
 powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
-powershell -ExecutionPolicy Bypass -File scripts/build-relay.ps1
 powershell -ExecutionPolicy Bypass -File scripts/build-server.ps1
+powershell -ExecutionPolicy Bypass -File scripts/build-relay.ps1
 python scripts/package-release.py
 ```
 
-Exit the desktop host before replacing its running Windows binaries, or pass `-OutputDirectory dist/windows-next` to the Windows build script. Restarting the backend ends its active terminals.
+The Linux wrappers use WSL Ubuntu with its own Rust toolchain and GCC. Pass `-Distribution` to select another installed distribution. On Linux, use `bash scripts/build-linux.sh` to build both services. Set `CARGO_TARGET_DIR` to choose its build cache. Android Gradle and desktop MSBuild compile their Rust bridge automatically.
 
-Upload these files from `dist/release/` to a GitHub release:
+Preserve `.signing/outpost-release.jks` and `.signing/password` for compatible APK updates. Without these, release assembly produces an unsigned APK; CI never has the private key. Verify the signed APK with `apksigner verify --verbose` and native-library alignment with `zipalign -c -P 16 -v 4`. Do not ship an unsigned build as `outpost.apk`.
 
-| Asset | Purpose |
+Exit the desktop before replacing its running binaries, or pass `-OutputDirectory dist/windows-next`. Keep `outpost_native.dll` beside `Outpost.exe`. The ZIP contains the .NET runtime and statically links the Rust MSVC runtime. Windows consoles end when hosting stops; detached Linux tmux sessions survive a backend restart.
+
+## Artifacts
+
+| File in `dist/release/` | Contents |
 |---|---|
-| `outpost.apk` | Personally signed Android release APK |
-| `outpost-windows.zip` | Native Windows x64 desktop UI and backend |
-| `outpost-server.tar.gz` | Linux server source and Docker deployment scripts |
-| `outpost-server-linux-amd64.tar.gz` | Native Linux x64 backend binary and setup notes |
-| `outpost-relay-linux-amd64.tar.gz` | VPS relay binary, systemd installer and HTTPS proxy guide |
-| `SHA256SUMS` | SHA-256 hashes for release assets |
-| `RELEASE_NOTES.md` | Prepared release description |
+| `outpost.apk` | Signed Android release, including all four JNI ABIs |
+| `outpost-windows.zip` | Native Windows x64 UI, Rust host and bridge |
+| `outpost-server.tar.gz` | Cargo workspace, vendored transport patch, Docker deployment and docs |
+| `outpost-server-linux-amd64.tar.gz` | Native Linux x64 server and setup notes |
+| `outpost-relay-linux-amd64.tar.gz` | Linux relay, systemd installer and proxy guide |
+| `SHA256SUMS` | Asset hashes |
+| `RELEASE_NOTES.md` | Release description |
 
-GitHub creates the full repository source archives automatically when a release points to a commit. Build artifacts are ignored by Git and are uploaded separately. Do not upload `.signing`, deployment secrets, local host settings, test workspaces or the staging directories inside `dist/`.
+Packaging explicitly selects source and artifacts, excluding keys, secrets and build caches. Full native-client source is in the repository's GitHub source archive. Build scripts do not push commits or publish a GitHub release.
 
-Before publishing, verify the APK signature with Android `apksigner verify --verbose dist/release/outpost.apk` and check the hashes. See `docs/VALIDATION.md` for the checks performed and their limits. Physical-device workflows use the matching debug signing key to retain the existing installation's data; a release-signed APK cannot replace that debug installation in place.
-
-The source is maintained on a feature branch. Add your repository remote and commit/push the reviewed source on that branch, then create a PR. Release upload/publishing requires your GitHub repository and credentials. No repository push or public release is performed by these build scripts.
+Update clients and hosts together: 0.5 settings writes require a revision. Preserve existing Android data/signing key, DPAPI host config, SSH keys, relay token/hosts.json, and workspace `.wfy`. Back these up independently of release artifacts. See [validation](VALIDATION.md) before publishing.

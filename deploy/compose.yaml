@@ -10,6 +10,7 @@ services:
       - "127.0.0.1:${OUTPOST_PORT:-8787}:8787"
     environment:
       WFY_ROOT: /workspaces
+      WFY_LISTEN: 0.0.0.0:8787
       WFY_TOKEN_FILE: /run/secrets/server_token
       WFY_SQL_PASSWORD_FILE: /run/secrets/sql_password
       SQLSERVER_HOST: mssql

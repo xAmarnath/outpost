@@ -1,6 +1,6 @@
 # Outpost VPS relay
 
-This small Go service connects an outbound laptop to a stable VPS address. It carries the phone's encrypted SSH stream to the laptop. Workspace files, commands and terminal processes remain on Windows. Neither a static laptop IP nor an inbound laptop firewall rule is required. Networks must permit an outbound TCP connection to the relay's laptop port.
+This Rust service connects an outbound laptop to a stable VPS address. It carries the phone's encrypted SSH stream to the laptop. Workspace files, commands and terminal processes remain on Windows. Neither a static laptop IP nor an inbound laptop firewall rule is required. Networks must permit an outbound TCP connection to the relay's laptop port.
 
 The two ports serve different purposes:
 
@@ -35,7 +35,7 @@ Keep the relay domain and TLS certificate renewed. Back up the original nginx co
 
 ## Deploy on Ubuntu x64
 
-Build with Go 1.26 or newer:
+Build with Rust 1.89 or newer on Linux x64 (`bash scripts/build-linux.sh relay`). From Windows, use WSL with Rust and GCC installed:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/build-relay.ps1

@@ -4,6 +4,10 @@
 .signing
 **/build
 dist
+target
+**/target
+desktop
+app
 deploy/secrets
 .env
 *.jks

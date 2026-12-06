@@ -2,7 +2,7 @@
 
 # Outpost
 
-A personal Android workspace for Go backend development over SSH. Native Kotlin/Compose app, Go backend, Linux or native Windows terminals, Git worktrees, Codex, Claude Code, and SQL Server.
+A personal Android workspace for Go backend development over SSH. Native Kotlin/Compose app, Rust backend, Linux or native Windows terminals, Git worktrees, Codex, Claude Code, and SQL Server.
 
 ## What runs where
 
@@ -108,7 +108,7 @@ JDK 17/21 and Android SDK 36 are required. The Gradle wrapper pins the build too
 
 Back up `.signing` privately. The same signing key is required for future APK updates. Signing material is excluded from Git and server bundles. Debug and release builds use different signing keys; development testing uses the debug APK.
 
-Backend: `cd server && go build ./... && go vet ./...`. Automated test sources and fixtures were removed at the owner's request. See [architecture](ARCHITECTURE.md), [manual checks](TESTING.md), [historical validation evidence](VALIDATION.md), and [UX research and design decisions](UX-RESEARCH.md).
+Backend: `cargo test --locked --workspace` and `cargo clippy --locked --workspace --all-targets -- -D warnings`. Automated regression tests accompany the Rust rewrite. See [architecture](ARCHITECTURE.md), [manual checks](TESTING.md), [historical validation evidence](VALIDATION.md), and [UX research and design decisions](UX-RESEARCH.md).
 
 ## Release assets
 

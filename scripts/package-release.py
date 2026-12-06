@@ -25,10 +25,10 @@ def metadata(info):
     info.mode = 0o755 if info.name.endswith('.sh') or Path(info.name).name in {'outpost-server', 'outpost-relay'} else 0o644
     return info
 
-blocked = {'secrets', '.env', '.signing', 'build', '__pycache__'}
+blocked = {'secrets', '.env', '.signing', 'build', 'target', '.git', '__pycache__'}
 with tarfile.open(dist / 'outpost-server.tar.gz', 'w:gz') as archive:
-    files = [root / 'README.md', root / '.dockerignore']
-    for directory in ('server', 'deploy', 'docs', 'scripts', 'relay', 'assets/branding', 'assets/screenshots'):
+    files = [root / 'README.md', root / '.dockerignore', root / 'Cargo.toml', root / 'Cargo.lock']
+    for directory in ('crates', 'vendor', 'deploy', 'docs', 'scripts', 'relay', 'assets/branding', 'assets/screenshots'):
         files.extend(p for p in (root / directory).rglob('*') if p.is_file())
     for path in sorted(files):
         relative = path.relative_to(root)
@@ -44,6 +44,7 @@ for name, members in {
     'outpost-relay-linux-amd64.tar.gz': [(required['Linux relay'], 'outpost-relay'), (root / 'relay/install.sh', 'install.sh'), (root / 'relay/README.md', 'README.md'), (root / 'docs/PAIRING.md', 'PAIRING.md'), (notice, notice.name)],
 }.items():
     with tarfile.open(dist / name, 'w:gz') as archive:
+        members.append((root / 'docs/RUST-THIRD-PARTY-NOTICES.txt', 'RUST-THIRD-PARTY-NOTICES.txt'))
         for path, target in members:
             archive.add(path, arcname=target, recursive=False, filter=metadata)
 

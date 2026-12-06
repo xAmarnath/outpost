@@ -1,15 +1,19 @@
-# Outpost 0.4.1
+# Outpost 0.5.0 ? Rust services and shared core
 
-Work from your phone using the workspace and AI conversations already on your laptop.
+The workspace host, embedded SSH endpoint, relay and shared pairing logic now run in Rust. Android keeps Kotlin/Compose and Windows keeps C#/WinForms. Both call the Rust core through native bridges.
 
-- Native Codex and Claude chats with saved conversation IDs, real context resumption, host CLI configuration, tool activity, Stop, copyable responses and encrypted message drafts.
-- Custom Codex provider detection; existing host credentials and normal Windows shell profiles are used automatically.
-- Terminal commands execute from the keyboard Send/Enter action and the toolbar Enter button. Tapping the terminal focuses the native composer, avoiding Android's unreliable hidden terminal text input.
-- Terminal output stays visible through keyboard resizing and reconnects; viewport sizing fixes the blank terminal display.
-- Logical line numbers remain visible with wrapping enabled, and opening/closing the keyboard preserves the scrolled editor position.
-- The last workspace and open file reopen on connection. Laptop edits automatically update clean editor buffers; unsaved phone edits are preserved and stale saves are rejected.
-- Private laptop discovery, QR pairing, multiple relay hosts and the GitHub project README from 0.4.0 are included.
+## Changes
 
-The VPS relay protocol is unchanged; the relay binary remains 0.4.0. Android and the Windows/Linux workspace hosts are 0.4.1. Validation details and external-account limits are recorded in `docs/VALIDATION.md`.
+- Capability-based filesystem operations, atomic saves, content revisions and no-overwrite recovery.
+- Settings revisions prevent one client from silently overwriting another client's changes.
+- Ordered Android draft/chat persistence, background flush, persisted assistant request IDs and editor reset on worktree changes.
+- Bounded terminal replay/output, session limits, process-tree cancellation and explicit shutdown cleanup.
+- Durable Codex/Claude CLI conversations with resume, deduplication and cancellation. Prompt pipes close before waiting for CLI completion.
+- Existing v1 encrypted pairing, signed SSH registration, host identities and nested SSH transport preserved; independent legacy Go peer coverage.
+- Cargo workspace, automated Windows/Linux tests, Android build/lint/unit-test CI, Rust build scripts and updated deployment docs.
 
-The existing phone installation uses the debug signing key to preserve its data. The release APK is signed separately and cannot replace a debug-signed install in place. Retain the release keystore for future updates.
+## Upgrade
+
+Update Android and Windows host together. Keep the existing APK signing key, Android data, Windows configuration, host/relay SSH identities, relay registry and workspace `.wfy` directory. Old clients must upgrade before saving settings because revision checks are now required. API binding defaults to loopback; the Docker compose file explicitly binds inside the container.
+
+Windows consoles end on host shutdown. Linux tmux jobs survive backend restarts but end with container or machine shutdown. Check `docs/VALIDATION.md` for measured results and remaining device/VPS/provider validation limits.

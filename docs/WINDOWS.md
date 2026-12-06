@@ -1,6 +1,6 @@
 # Outpost on Windows
 
-Windows 10 version 1809+ or Windows 11, x64. No Docker, WSL or .NET installation is required. The laptop runs the Go backend with built-in SSH; the phone connects directly to it. Developer tools such as Git and Go run natively as your Windows user.
+Windows 10 version 1809+ or Windows 11, x64. No Docker, WSL or .NET installation is required. The laptop runs the Rust backend with built-in SSH; the phone connects directly to it. Developer tools such as Git and Go run natively as your Windows user.
 
 ## Start
 
@@ -35,7 +35,7 @@ Embedded SSH supports local TCP forwarding for the API and service previews, wit
 
 ## VPS relay for changing Wi-Fi addresses
 
-The **VPS relay** section connects the laptop out to a separate Go relay service. Turn it on, set the VPS address, relay token, fingerprint and ports, then restart hosting. For networks without open extra ports, also enter its `wss://.../laptop` URL. The phone receives the matching `/phone` URL in the desktop connection details.
+The **VPS relay** section connects the laptop out to a separate Rust relay service. Turn it on, set the VPS address, relay token, fingerprint and ports, then restart hosting. For networks without open extra ports, also enter its `wss://.../laptop` URL. The phone receives the matching `/phone` URL in the desktop connection details.
 
 The laptop reconnects automatically when Wi-Fi returns. The phone always uses the VPS address; its SSH username, password/API token and verified host key still belong to the laptop. No static laptop IP or inbound laptop firewall rule is needed. **Relay: connected** means the remote phone forward has been allocated successfully. Error details appear on the VPS relay page.
 
@@ -107,4 +107,4 @@ $env:WFY_TOKEN_FILE = "$env:LOCALAPPDATA\Outpost\manual-token.txt"
 
 Keep this terminal open; Ctrl+C stops it. The desktop GUI manages its own token, host process and relay automatically, so it is the recommended daily entry point.
 
-Build from source with `powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1` (Go 1.26+ and .NET 10 SDK required). The resulting ZIP includes a self-contained desktop application.
+Build from source with `powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1` (Rust 1.89+, Visual Studio C++ build tools and .NET 10 SDK required). The resulting ZIP includes a self-contained desktop application.

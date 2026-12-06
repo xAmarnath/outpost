@@ -5,12 +5,12 @@
 <p align="center">
   <img alt="Android 8 and newer" src="https://img.shields.io/badge/Android-8%2B-2F97FC?style=flat-square">
   <img alt="Kotlin and Compose" src="https://img.shields.io/badge/UI-Kotlin%20%2B%20Compose-181818?style=flat-square">
-  <img alt="Backend in Go" src="https://img.shields.io/badge/Backend-Go-181818?style=flat-square">
+  <img alt="Services in Rust" src="https://img.shields.io/badge/Services-Rust-181818?style=flat-square">
   <img alt="Windows and Linux hosts" src="https://img.shields.io/badge/Hosts-Windows%20%7C%20Linux-181818?style=flat-square">
 </p>
 
 <p align="center"><b>Work from home. Work on the go. Keep your actual development environment.</b></p>
-<p align="center"><a href="https://github.com/AmarnathCJD/Outpost/releases">Releases</a> &middot; <a href="#get-started">Get started</a> &middot; <a href="#built-for-the-work-between-commits">Features</a> &middot; <a href="#how-it-connects">How it connects</a> &middot; <a href="docs/GUIDE.md">User guide</a> &middot; <a href="docs/RELEASING.md">Build a release</a></p>
+<p align="center"><a href="https://github.com/xAmarnath/outpost/releases">Releases</a> &middot; <a href="#get-started">Get started</a> &middot; <a href="#built-for-the-work-between-commits">Features</a> &middot; <a href="#how-it-connects">How it connects</a> &middot; <a href="docs/GUIDE.md">User guide</a> &middot; <a href="docs/RELEASING.md">Build a release</a></p>
 
 Outpost puts your development workspace on your Android phone. Open the repositories on your laptop, edit a Go service, run a migration, talk to your coding assistant, inspect the diff, and open a pull request without moving your project into a separate phone environment.
 
@@ -18,7 +18,7 @@ Outpost puts your development workspace on your Android phone. Open the reposito
 
 ## A look inside
 
-Real screens from an Android phone connected to a Windows laptop through the relay.
+Screens from the native Android interface. These were captured with the previous host release; see the validation record for Rust migration testing.
 
 | Edit your code | Run your commands | Continue your AI conversation |
 |:---:|:---:|:---:|
@@ -126,7 +126,7 @@ This installs the Docker deployment, developer tools, and SQL Server. For an exi
 
 ## A few things to know
 
-- Keep your host powered on and online. Phone disconnections preserve running terminals; stopping the host or shutting it down ends them.
+- Keep your host powered on and online. Phone disconnections preserve running terminals; Windows host shutdown ends its consoles. Linux tmux jobs survive backend restarts while tmux and the machine remain running.
 - Phone saves edit the host's actual files. Outpost does not replicate files between independent laptops or servers; use Git for that workflow.
 - GitHub and assistant logins use your own accounts. CLI subscriptions and API billing follow each provider's rules.
 - Branch checks help protect the workflow. Use GitHub branch protection for repository-level enforcement.
@@ -134,20 +134,50 @@ This installs the Docker deployment, developer tools, and SQL Server. For an exi
 
 ## Built with
 
-**Android:** Kotlin, Jetpack Compose, OkHttp, JSch, and ZXing.  
-**Workspace backend:** Go, native filesystem/Git operations, tmux on Linux, and ConPTY on Windows.  
-**Desktop host:** .NET / WinForms, with its runtime included.  
-**Relay:** Go, SSH forwarding, WebSocket transport, and systemd deployment.
+**Android:** Kotlin, Jetpack Compose, OkHttp, JSch, and ZXing.
+
+**Workspace backend:** Rust, Axum/Tokio, capability-based filesystem access, Git CLI, tmux on Linux, and ConPTY on Windows.
+
+**Desktop host:** C# / WinForms, with its runtime included and a Rust library for shared pairing logic.
+
+**Relay:** Rust, russh SSH forwarding, WebSocket transport, and systemd deployment. Android calls the same Rust pairing library through JNI.
 
 ```text
-app/       Android app              desktop/   Windows host UI
-server/    Workspace backend        relay/     VPS relay service
-deploy/    Linux Docker deployment  scripts/   Build and packaging
-docs/      Setup and architecture   assets/    Outpost branding
+crates/outpost-core/       Shared pairing, validation, settings and file operations
+crates/outpost-server/     Workspace API, Git, terminals and assistant jobs
+crates/outpost-transport/  Embedded SSH, relay service and reconnecting relay client
+crates/outpost-native/     Android JNI and Windows C ABI
+app/                      Kotlin / Compose Android interface
+desktop/                  C# / WinForms Windows interface
+vendor/russh/             Documented patch preserving the v1 pairing protocol
+relay/                    VPS installer and deployment guide
+deploy/                   Docker deployment
+scripts/                  Native builds and release packaging
+docs/                     Setup, architecture and validation
 ```
+
+## Build and test
+
+Use Rust 1.89 or newer (validated with 1.100), Git and ripgrep. Linux terminal tests also need tmux; Windows builds need the Visual Studio C++ build tools.
+
+```sh
+cargo test --locked --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo build --locked --release -p outpost-server -p outpost-transport --bins
+```
+
+Android additionally needs JDK 17/21, SDK 36, NDK 28.2.13676358 and the four Android Rust targets. Windows packaging needs .NET 10. The build scripts compile and bundle the native libraries automatically. See [testing](docs/TESTING.md) and [release builds](docs/RELEASING.md) for complete commands.
+
+### Upgrading to 0.5
+
+Update the Android app and Windows host together. Settings now require the revision returned by GET before PUT, so old clients cannot overwrite newer settings. Preserve the APK signing key, Android app data, Windows host configuration, SSH identities, relay registry and workspace `.wfy` data. The pairing protocol and saved conversation formats remain compatible.
+
+Rust replaces the production Go services. Go is only needed for developing Go projects and the optional independent SSH compatibility test. The Docker workspace still includes Go as a development tool.
+
 
 [Build and release instructions](docs/RELEASING.md) | [Architecture](docs/ARCHITECTURE.md) | [Validation record](docs/VALIDATION.md) | [Third-party notices](docs/THIRD-PARTY-NOTICES.txt)
 
 ---
 
-<p align="center"><b>Your tools. Your machines. A little more freedom to move.</b><br>Built by <a href="https://github.com/AmarnathCJD">AmarnathCJD</a>.</p>
+<p align="center"><b>Your tools. Your machines. A little more freedom to move.</b><br>Built by <a href="https://github.com/xAmarnath">xAmarnath</a>.</p>

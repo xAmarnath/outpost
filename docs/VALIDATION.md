@@ -1,6 +1,21 @@
 # Validation record
 
-Validation covers the Ubuntu VM deployment, native Windows hosting, local WSL, direct SSH, the standalone VPS relay and Android API 36 device workflows. Real Codex custom-provider replies are verified below. GitHub account operations, successful Claude provider replies and the latest signed release's full phone workflow remain unverified.
+The current Rust migration checks are listed first. Older entries describe historical Go releases; their device, VPS and provider results do not establish equivalent validation of 0.5.
+
+## 2026-12-06 v0.5.0 Rust migration
+
+- Rust workspace: 45 Windows tests and 48 Linux tests passed, including the two final healthcheck regressions. The platform count differs because Linux additionally tests symlink/FIFO rejection and tmux persistence across backend restart. The optional legacy-peer test is excluded from these counts and passed separately on Windows with an independently compiled Go SSH peer.
+- Files and Git: disposable repositories exercise authentication/origin rejection, concurrent saves, stale revisions, atomic publication, recovery collisions, settings compare-and-swap and restart persistence, protected branches, worktrees, commits, history and retained stashes. All 37 original HTTP method/route contracts have Rust equivalents; settings writes deliberately add revision enforcement for updated clients.
+- Services: real ConPTY/tmux tests cover terminal ownership, bounded replay, resize, input, WebSocket reconnect and shutdown. Fixture Codex/Claude processes cover streaming, saved conversation IDs, deduplication, cancellation and restart persistence. Process tests check bounded output, timeouts and cancellation. Fixed a CLI stdin ownership bug that prevented read-to-EOF providers from completing.
+- Transport: SSH authentication and forwarding, host pinning, nested SSH over WebSocket, two-host private discovery, signed registration and replay rejection, registry/identity persistence, relay reconnect and stalled-handshake cancellation passed.
+- Static checks: workspace formatting and Windows/Linux Clippy passed with warnings denied for workspace code. Vendored russh emits one upstream dead-code warning. The local code-review graph covers only the packaging script, so Rust/native review used source and test evidence directly.
+- Packaged Windows and Linux backends passed actual executable startup, missing-token rejection, authenticated healthcheck and graceful API shutdown in temporary workspaces. Windows publish includes the self-contained .NET interface and Rust DLL; Linux x64 service binaries built successfully. The local Linux executable requires glibc 2.39 or newer.
+- Android shared Rust code built for arm64-v8a, armeabi-v7a, x86_64 and x86. Native bridge allocation, malformed input, pairing round trips and independent v1 encrypted-profile vectors are tested. Android snapshot tests cover ordered durability and flush retry.
+- Final Android debug/release assembly, debug lint and all three JVM snapshot tests passed. Lint reports 0 errors, 23 warnings and 2 hints. The signed 0.5.0/code 7 APK passed v2 signature verification and 16 KB ZIP alignment; all four native libraries and Rust notices are present.
+- Windows ZIP, both Linux binary archives and the Rust source archive passed membership, secret/cache exclusion, executable-mode and SHA-256 checks. Rust notices are bundled with every runtime package. Artifacts are prepared locally; this validation does not imply a published GitHub release.
+- Linux testing used an isolated network namespace with loopback enabled because this WSL installation's normal loopback was broken independently of Outpost. Tests ran as the regular Linux user inside that namespace.
+
+Limits: no physical Android device, real VPS deployment, live paid-provider conversation or account-backed GitHub workflow was exercised for this rewrite. Docker was not built locally because Docker is unavailable. Automated checks cannot establish the absence of every bug. The historical checks below must not be read as current-release results.
 
 ## 2026-09-20 v0.4.1 files, terminal input and native AI chats
 

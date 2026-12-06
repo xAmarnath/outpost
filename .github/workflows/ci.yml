@@ -1,0 +1,67 @@
+name: Build and test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: crates/outpost-transport/tests/compat/go.sum
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y tmux ripgrep
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Build independent Go compatibility peer
+        working-directory: crates/outpost-transport/tests/compat
+        run: go build -o ../../../../target/outpost-go-peer.exe .
+      - name: Verify legacy SSH protocol
+        shell: bash
+        run: OUTPOST_GO_PEER="$PWD/target/outpost-go-peer.exe" cargo test --locked -p outpost-transport legacy_go_peer_compatibility -- --ignored
+      - if: runner.os == 'Linux'
+        name: Build Linux packages
+        run: bash scripts/build-linux.sh
+      - if: runner.os == 'Linux'
+        run: python3 scripts/smoke-server.py dist/outpost-server-linux-amd64
+      - if: runner.os == 'Windows'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - if: runner.os == 'Windows'
+        name: Package Windows host
+        run: ./scripts/build-windows.ps1
+      - if: runner.os == 'Windows'
+        run: python scripts/smoke-server.py dist/windows/outpost-server.exe
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash gradlew assembleDebug assembleRelease lintDebug testDebugUnitTest

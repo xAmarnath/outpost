@@ -2,6 +2,8 @@
 
 The Docker deployment bundles developer tools and SQL Server automatically. This native binary is an alternative for an existing Linux x64 environment.
 
+The locally validated 0.5 binary requires glibc 2.39 or newer (Ubuntu 24.04+), `libgcc_s` and `libm`. For older distributions, build from source on the target distribution or use the Docker build, which compiles against Debian Bookworm's libc.
+
 Install Git, Go, bash, tmux, ripgrep and the tools you use (GitHub CLI, Node, Codex/Claude). SQL Server must be installed separately or reachable on another host. Keep the backend workspace root private to your user.
 
 ```bash

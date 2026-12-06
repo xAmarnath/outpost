@@ -1,39 +1,32 @@
-﻿# Build and deployment checks
+# Testing Outpost
 
-Automated test sources, phone test runners, and disposable fixtures were removed at the owner's request on 2026-09-20. Earlier execution results are retained in VALIDATION.md as historical evidence.
-
-Build Android using the existing personal signing key:
-
-```powershell
-.\gradlew.bat assembleRelease lintRelease
-python scripts/package-release.py
-```
-
-Compile and inspect the backend:
+Run from the repository root with Git, ripgrep and Rust installed. Linux terminal tests require bash and tmux; Windows terminal tests use PowerShell and ConPTY (Windows 10 1809+). All filesystem/Git fixtures use temporary workspaces. No paid provider account is needed for the regular suite.
 
 ```sh
-cd server
-go build ./...
-go vet ./...
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 ```
 
-Build the native Windows desktop package (Go and .NET 10 SDK):
+The tests cover path/device aliases, symlink and FIFO rejection, concurrent file publication, stale-save conflicts, settings revisions, recovery collisions, branch policies, history/stashes, real terminal I/O and reconnect, bounded output, assistant resume/deduplication/cancellation, pairing, SSH authentication, signed registration/replay rejection, nested SSH over WebSocket and relay reconnect.
+
+The optional independent Go SSH peer verifies compatibility with the previous implementation. Follow [its instructions](../crates/outpost-transport/tests/compat/README.md). This test is ignored by default and run explicitly in CI.
+
+After packaging, run `python scripts/smoke-server.py dist/windows/outpost-server.exe` on Windows or `python3 scripts/smoke-server.py dist/outpost-server-linux-amd64` on Linux. This starts a temporary workspace and checks authentication, the executable's healthcheck command and graceful shutdown.
+
+## Native clients
+
+Install the prerequisites in [RELEASING.md](RELEASING.md), then run:
 
 ```powershell
-.\scripts\build-windows.ps1
+.\gradlew.bat assembleDebug assembleRelease lintDebug testDebugUnitTest
+powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1 -OutputDirectory dist/windows-check
 ```
 
-Open `dist/windows/Outpost.exe`, select a disposable repository parent, start hosting, and verify settings save/reload, terminal reconnect, host stop/start and relay reconnection. Use the relay details from **Phone access** to verify that the phone reaches the intended host. Native Windows paths and PowerShell commands differ from Linux paths and Bash commands.
+The Android unit tests exercise ordered snapshot persistence and flush behavior. The APK builds compile the four Rust JNI libraries. Desktop publish builds the Rust C ABI library and includes it beside the executable. CI builds Android releases unsigned; local release signing uses the existing private key.
 
-After deploying, check both containers:
+## Manual acceptance
 
-```sh
-cd ~/outpost/deploy
-sudo docker compose ps
-sudo docker compose logs --tail=100 workspace
-sudo docker compose logs --tail=100 mssql
-```
+Use a disposable repository for edits and Git operations. Verify direct SSH and relay pairing, host-key mismatch rejection, editor draft recovery across app restart/worktree changes, concurrent settings conflict feedback, and terminal input/resize/reconnect on a physical phone. Check both debug and minified release APKs. Sign in with the hosting user's own GitHub/Codex/Claude accounts to test live provider conversations and PR workflows. Restart the relay and host while connected and check status/recovery.
 
-Both services should report healthy. In the app, configure SSH and the server token, verify the host fingerprint, connect, and confirm that repositories and sessions load. Configure GitHub and provider sign-ins with your own accounts before using private repositories or authenticated AI sessions.
-
-Use a disposable feature workspace for the first remote edit/save, stage/commit, terminal reconnect, service preview and PR checks. Remote Ubuntu deployment and account-backed workflows remain separate from the historical local WSL checks.
+[VALIDATION.md](VALIDATION.md) records what was actually run. Automated tests cannot establish that every bug is absent or replace physical-device, real-VPS and provider-backed testing.
